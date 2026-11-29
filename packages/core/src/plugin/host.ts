@@ -626,6 +626,7 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
         }),
       get: (input) => sessions.get(input.sessionID),
       remove: (input) => sessions.remove(input.sessionID),
+      messages: (input) => sessions.messages(input),
       switchAgent: sessions.switchAgent,
       switchModel: sessions.switchModel,
       prompt: sessions.prompt,
