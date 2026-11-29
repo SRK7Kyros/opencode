@@ -722,4 +722,117 @@ describe("OpenRouter", () => {
       ])
     }),
   )
+
+  // DeepSeek thinking mode rejects a replayed assistant turn whose reasoning was
+  // dropped. OpenRouter replays reasoning only through `reasoning_details`, so a
+  // DeepSeek-family model with no structured details must have them synthesized
+  // from the scalar reasoning text.
+  it.effect("backfills reasoning details for DeepSeek when none were observed", () =>
+    Effect.gen(function* () {
+      const prepared = yield* compileRequest(
+        ai.request({
+          model: OpenRouter.openrouter({ apiKey: "test-key" }).model("deepseek/deepseek-v4.1-flash"),
+          cache: "none",
+          messages: [
+            Message.assistant([
+              { type: "reasoning", text: "Thinking", providerMetadata: { openrouter: { reasoningField: "reasoning" } } },
+              { type: "text", text: "Answer" },
+            ]),
+          ],
+        }),
+      )
+
+      expect(prepared.body.messages).toEqual([
+        {
+          role: "assistant",
+          content: "Answer",
+          reasoning: "Thinking",
+          reasoning_content: undefined,
+          reasoning_details: [{ type: "reasoning.text", text: "Thinking", format: "unknown", index: 0 }],
+          reasoning_text: undefined,
+        },
+      ])
+    }),
+  )
+
+  it.effect("backfills reasoning details for DeepSeek when the observed array is empty", () =>
+    Effect.gen(function* () {
+      const prepared = yield* compileRequest(
+        ai.request({
+          model: OpenRouter.openrouter({ apiKey: "test-key" }).model("deepseek/deepseek-v4.1-flash"),
+          cache: "none",
+          messages: [
+            Message.assistant([
+              { type: "reasoning", text: "Thinking", providerMetadata: { openrouter: { reasoningDetails: [] } } },
+              { type: "text", text: "Answer" },
+            ]),
+          ],
+        }),
+      )
+
+      expect(prepared.body.messages).toEqual([
+        {
+          role: "assistant",
+          content: "Answer",
+          reasoning: "Thinking",
+          reasoning_content: undefined,
+          reasoning_details: [{ type: "reasoning.text", text: "Thinking", format: "unknown", index: 0 }],
+          reasoning_text: undefined,
+        },
+      ])
+    }),
+  )
+
+  it.effect("does not backfill when the model opts out of required reasoning", () =>
+    Effect.gen(function* () {
+      const base = OpenRouter.openrouter({ apiKey: "test-key" }).model("deepseek/deepseek-v4.1-flash")
+      const prepared = yield* compileRequest(
+        ai.request({
+          model: { ...base, compatibility: { ...base.compatibility, requireReasoning: false } },
+          cache: "none",
+          messages: [Message.assistant([{ type: "reasoning", text: "Thinking" }, { type: "text", text: "Answer" }])],
+        }),
+      )
+
+      expect(prepared.body.messages).toEqual([
+        {
+          role: "assistant",
+          content: "Answer",
+          reasoning: undefined,
+          reasoning_content: undefined,
+          reasoning_details: undefined,
+          reasoning_text: undefined,
+        },
+      ])
+    }),
+  )
+
+  it.effect("preserves observed reasoning details for a DeepSeek model", () =>
+    Effect.gen(function* () {
+      const details = [{ type: "reasoning.text", text: "Thinking", format: "unknown", index: 0 }]
+      const prepared = yield* compileRequest(
+        ai.request({
+          model: OpenRouter.openrouter({ apiKey: "test-key" }).model("deepseek/deepseek-v4.1-flash"),
+          cache: "none",
+          messages: [
+            Message.assistant([
+              { type: "reasoning", text: "Thinking", providerMetadata: { openrouter: { reasoningField: "reasoning", reasoningDetails: details } } },
+              { type: "text", text: "Answer" },
+            ]),
+          ],
+        }),
+      )
+
+      expect(prepared.body.messages).toEqual([
+        {
+          role: "assistant",
+          content: "Answer",
+          reasoning: "Thinking",
+          reasoning_content: undefined,
+          reasoning_details: details,
+          reasoning_text: undefined,
+        },
+      ])
+    }),
+  )
 })
